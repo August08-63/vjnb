@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Study App</title>
+<style>
+body{margin:0;font-family:system-ui;background:#f4f6fb}
+section{display:none;padding:16px 16px 90px}
+section.active{display:block}
+.card{background:#fff;padding:12px;border-radius:10px;margin-bottom:12px}
+input,select,button{width:100%;padding:8px;margin:4px 0}
+button{background:#4b7bec;color:white;border:none;border-radius:6px}
+.bottom{position:fixed;bottom:0;left:0;right:0;height:70px;display:flex;background:#fff;border-top:1px solid #ccc}
+.bottom button{flex:1;background:none;color:#000}
+.badge{display:inline-block;background:#dfe4ea;padding:6px 10px;border-radius:14px;margin:4px}
+</style>
+</head>
+<body>
+
+<section id="home" class="active">
+  <h2>🏠 홈</h2>
+  <div class="card">
+    <b>오늘 풀 오답</b>
+    <div id="todayWrong">선택된 진도 없음</div>
+  </div>
+</section>
+
+<section id="wrong">
+  <h2>🎯 오답 훈련</h2>
+
+  <div class="card">
+    <b>진도 선택</b>
+    <div id="wrongPaths"></div>
+  </div>
+
+  <div class="card">
+    <input id="timeLimit" type="number" placeholder="시간 제한 (초)">
+    <button onclick="startWrong()">시작</button>
+  </div>
+
+  <div class="card" id="solveBox" style="display:none">
+    <div id="qText"></div>
+    <input id="ansInput" placeholder="정답 입력">
+    <div id="timer"></div>
+    <button onclick="submit()">제출</button>
+  </div>
+
+  <div id="msg"></div>
+
+  <div class="card">
+    <h4>오답 추가</h4>
+    <input id="newQ" placeholder="문제">
+    <input id="newA" placeholder="정답">
+    <select id="newPath"></select>
+    <button onclick="addWrong()">추가</button>
+  </div>
+</section>
+
+<section id="books">
+  <h2>📘 교재</h2>
+  <div class="card">
+    <input id="bName" placeholder="교재명">
+    <input id="bPath" placeholder="과목-과정 (예: 수학-공통수학1)">
+    <input id="bTotal" type="number" placeholder="전체 페이지">
+    <input id="bDone" type="number" placeholder="푼 페이지">
+    <button onclick="addBook()">추가</button>
+  </div>
+  <div id="bookList"></div>
+</section>
+
+<section id="progress">
+  <h2>📊 진행도</h2>
+  <div id="progressList"></div>
+</section>
+
+<div class="bottom">
+  <button onclick="show('home')">홈</button>
+  <button onclick="show('wrong')">오답</button>
+  <button onclick="show('books')">교재</button>
+  <button onclick="show('progress')">진행도</button>
+</div>
+
+<script>
+const store=(k,v)=>v===undefined?JSON.parse(localStorage.getItem(k)||"[]"):localStorage.setItem(k,JSON.stringify(v));
+
+let books=store("books");
+let wrongs=store("wrongs");
+let currentPath=null,currentWrong=null,timerInt,timeLeft;
+
+/* 교재 */
+function addBook(){
+ books.push({name:bName.value,path:bPath.value,total:+bTotal.value,done:+bDone.value});
+ store("books",books);
+ renderBooks();renderProgress();renderPaths();
+}
+function renderBooks(){
+ bookList.innerHTML="";
+ books.forEach((b,i)=>{
+  const p=Math.round(b.done/b.total*100);
+  bookList.innerHTML+=`<div class="card">${b.name}<br>${b.path}<br>${p}%<button onclick="books.splice(${i},1);store('books',books);renderBooks();renderProgress();renderPaths()">삭제</button></div>`;
+ });
+}
+
+/* 진행도 */
+function renderProgress(){
+ progressList.innerHTML="";
+ const map={};
+ books.forEach(b=>{
+  if(!map[b.path]) map[b.path]={d:0,t:0};
+  map[b.path].d+=b.done; map[b.path].t+=b.total;
+ });
+ for(let p in map){
+  const per=Math.round(map[p].d/map[p].t*100);
+  progressList.innerHTML+=`<div class="card">${p} : ${per}%</div>`;
+ }
+}
+
+/* 오답 */
+function renderPaths(){
+ const paths=[...new Set(books.map(b=>b.path))];
+ wrongPaths.innerHTML="";
+ newPath.innerHTML="";
+ paths.forEach(p=>{
+  wrongPaths.innerHTML+=`<span class="badge" onclick="selectPath('${p}')">${p}</span>`;
+  newPath.innerHTML+=`<option>${p}</option>`;
+ });
+}
+function selectPath(p){
+ currentPath=p;
+ todayWrong();
+}
+function addWrong(){
+ wrongs.push({q:newQ.value,a:newA.value,path:newPath.value,solve:0});
+ store("wrongs",wrongs);
+}
+function startWrong(){
+ if(!currentPath) return;
+ const pool=wrongs.filter(w=>w.path===currentPath);
+ if(pool.length===0) return;
+ pool.sort((a,b)=>a.solve-b.solve);
+ const min=pool[0].solve;
+ const cand=pool.filter(w=>w.solve===min);
+ currentWrong=cand[Math.floor(Math.random()*cand.length)];
+ timeLeft=+timeLimit.value;
+ solveBox.style.display="block";
+ qText.innerText=currentWrong.q;
+ timer.innerText=timeLeft+"초";
+ msg.innerText="";
+ timerInt=setInterval(()=>{
+  timeLeft--;
+  timer.innerText=timeLeft+"초";
+  if(timeLeft<=0){
+   clearInterval(timerInt);
+   msg.innerText="TIME OVER 😢";
+  }
+ },1000);
+}
+function submit(){
+ clearInterval(timerInt);
+ if(ansInput.value===currentWrong.a){
+  currentWrong.solve++;
+  msg.innerText="오답 캐치 성공 🎯";
+ }else msg.innerText="틀렸어요 😢";
+ store("wrongs",wrongs);
+}
+
+/* 홈 */
+function todayWrong(){
+ const pool=wrongs.filter(w=>w.path===currentPath);
+ if(pool.length===0){todayWrong.innerText="오답 없음";return;}
+ pool.sort((a,b)=>a.solve-b.solve);
+ todayWrong.innerText=pool[0].q;
+}
+
+/* 탭 */
+function show(id){
+ document.querySelectorAll("section").forEach(s=>s.classList.remove("active"));
+ document.getElementById(id).classList.add("active");
+}
+
+renderBooks();renderProgress();renderPaths();
+</script>
+</body>
+</html>
